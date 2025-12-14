@@ -17,14 +17,22 @@ def run_ai_analysis(scan_id, url):
         # Give a small delay for UI effect
         time.sleep(1) 
         
-        # Clean the URL: extract just the hostname (remove protocol and path)
+        # Format URL as protocol://hostname/
         from urllib.parse import urlparse
         parsed = urlparse(url)
-        clean_hostname = parsed.netloc or parsed.path.split('/')[0]
+        
+        # Extract hostname
+        hostname = parsed.netloc or parsed.path.split('/')[0]
+        
+        # Get protocol or default to https
+        protocol = parsed.scheme if parsed.scheme else 'https'
+        
+        # Build final URL: protocol://hostname/
+        formatted_url = f"{protocol}://{hostname}/"
         
         # Using Port 8000 as per user's successfully tested environment
         api_url = "http://127.0.0.1:8000/api/check-url"
-        response = requests.get(api_url, params={"url": clean_hostname}, timeout=5)
+        response = requests.get(api_url, params={"url": formatted_url}, timeout=5)
         
         if response.status_code == 200:
             data = response.json()
@@ -107,7 +115,17 @@ class SentinelInterceptor:
                 let targetUrl = "{flow.request.pretty_url}";
                 
                 function proceedAnyway() {{
-                    if (confirm("⚠️ WARNING ⚠️\\n\\nThis site has been flagged as dangerous!\\n\\nRisk: " + document.getElementById("report").innerText + "\\n\\nAre you SURE you want to proceed?")) {{
+                    // Get the text content (strips HTML) for the warning dialog
+                    let reportText = document.getElementById("report").textContent || document.getElementById("report").innerText;
+                    let warningMsg = "⚠️ WARNING ⚠️\\n\\nThis site has been flagged as dangerous!\\n\\n";
+                    if (reportText.length > 200) {{
+                        warningMsg += "Risk Details: See full report above\\n\\n";
+                    }} else {{
+                        warningMsg += "Risk: " + reportText + "\\n\\n";
+                    }}
+                    warningMsg += "Are you SURE you want to proceed?";
+                    
+                    if (confirm(warningMsg)) {{
                         let separator = targetUrl.includes("?") ? "&" : "?";
                         window.location.href = targetUrl + separator + "sentinel_verified=true";
                     }}
@@ -127,7 +145,8 @@ class SentinelInterceptor:
                             document.body.style.backgroundColor = "#ffe6e6";
                             document.querySelector(".loader").style.display = "none";
                             document.getElementById("msg").innerText = "ACCESS BLOCKED";
-                            document.getElementById("report").innerText = data.report;
+                            // Use innerHTML to render HTML content from API
+                            document.getElementById("report").innerHTML = data.report;
                             document.getElementById("proceedBtn").style.display = "inline-block";
                         }}
                     }});
